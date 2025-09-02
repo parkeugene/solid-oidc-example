@@ -1,0 +1,345 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Solid OIDC 인증 예제</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>Solid OIDC 인증 예제</h1>
+            <p class="subtitle">WebID와 Solid Pod 접근 데모</p>
+        </header>
+
+        <section id="auth-section" class="card">
+            <h2>1. 인증 (Authentication)</h2>
+            <div class="info-box">
+                <p><strong>OIDC (OpenID Connect)</strong>는 OAuth 2.0 위에 구축된 인증 레이어입니다.</p>
+                <p>Solid는 OIDC를 사용하여 사용자를 인증하고 WebID를 얻습니다.</p>
+            </div>
+
+            <div id="login-form" class="form-group">
+                <label for="idp">Solid Identity Provider:</label>
+                <input type="text" id="idp" value="https://login.inrupt.com" placeholder="https://login.inrupt.com">
+                <button id="login-btn" class="btn-primary">로그인</button>
+                <button id="clear-storage-btn" class="btn-secondary" style="margin-left: 10px;">스토리지 정리</button>
+            </div>
+
+            <div id="user-info" class="hidden">
+                <h3>인증된 사용자 정보</h3>
+                <div class="user-details">
+                    <p><strong>WebID:</strong> <span id="webid"></span></p>
+                    <p><strong>세션 상태:</strong> <span id="session-status" class="status"></span></p>
+                </div>
+                <button id="logout-btn" class="btn-secondary">로그아웃</button>
+            </div>
+        </section>
+
+        <section id="webid-section" class="card hidden">
+            <h2>2. WebID 프로필</h2>
+            <div class="info-box">
+                <p><strong>WebID</strong>는 웹에서 사람과 에이전트를 식별하는 URI입니다.</p>
+                <p>WebID 문서는 RDF 형식으로 사용자 정보를 포함합니다.</p>
+            </div>
+            <button id="fetch-profile-btn" class="btn-primary">프로필 가져오기</button>
+            <div id="profile-data" class="data-display hidden">
+                <h3>프로필 데이터:</h3>
+                <pre id="profile-content"></pre>
+            </div>
+        </section>
+
+        <section id="pod-section" class="card hidden">
+            <h2>3. Solid Pod 데이터 접근</h2>
+            <div class="info-box">
+                <p><strong>Solid Pod</strong>는 개인 데이터 저장소입니다.</p>
+                <p>인증된 사용자는 자신의 Pod에 있는 데이터를 읽고 쓸 수 있습니다.</p>
+            </div>
+
+            <div class="form-group">
+                <label for="resource-url">리소스 URL:</label>
+                <input type="text" id="resource-url" placeholder="https://storage.inrupt.com">
+                <button id="fetch-resource-btn" class="btn-primary">리소스 가져오기</button>
+            </div>
+
+            <div id="resource-data" class="data-display hidden">
+                <h3>리소스 데이터:</h3>
+                <pre id="resource-content"></pre>
+            </div>
+
+            <div class="form-group">
+                <h3>새 파일 생성</h3>
+                <label for="file-name">파일 이름:</label>
+                <input type="text" id="file-name" placeholder="test.txt">
+                <label for="file-content">내용:</label>
+                <textarea id="file-content" rows="4" placeholder="파일 내용을 입력하세요..."></textarea>
+                <button id="create-file-btn" class="btn-primary">파일 생성</button>
+            </div>
+        </section>
+
+        <section id="flow-section" class="card">
+            <h2>OIDC 인증 흐름 상세 설명</h2>
+            
+            <div id="flow-steps" class="flow-steps-container">
+                <!-- Step 1 -->
+                <div class="flow-step-detail" id="step-1" data-step="1">
+                    <div class="step-header">
+                        <span class="step-badge">1단계</span>
+                        <h3>클라이언트 애플리케이션 준비</h3>
+                    </div>
+                    <div class="step-content">
+                        <p><strong>설명:</strong> 사용자가 로그인 버튼을 클릭하면 애플리케이션이 OIDC 프로세스를 시작합니다.</p>
+                        <p><strong>기술적 세부사항:</strong></p>
+                        <ul>
+                            <li>Identity Provider URL 확인 (예: login.inrupt.com)</li>
+                            <li>Redirect URI 준비 (현재 앱 URL)</li>
+                            <li>State 파라미터 생성 (CSRF 방지)</li>
+                            <li>PKCE code_verifier 생성 (보안 강화)</li>
+                        </ul>
+                        <div class="code-example">
+                            <code>
+                                oidcIssuer: "https://login.inrupt.com"<br>
+                                redirectUrl: "http://localhost:5173/"<br>
+                                clientName: "Solid OIDC Example App"
+                            </code>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Step 2 -->
+                <div class="flow-step-detail" id="step-2" data-step="2">
+                    <div class="step-header">
+                        <span class="step-badge">2단계</span>
+                        <h3>동적 클라이언트 등록</h3>
+                    </div>
+                    <div class="step-content">
+                        <p><strong>설명:</strong> Solid는 사전 등록 없이 동적으로 클라이언트를 등록합니다.</p>
+                        <p><strong>기술적 세부사항:</strong></p>
+                        <ul>
+                            <li>POST 요청: /.oidc/reg 엔드포인트</li>
+                            <li>클라이언트 메타데이터 전송</li>
+                            <li>client_id와 client_secret 수신</li>
+                            <li>DPoP (Demonstration of Proof-of-Possession) 키 생성</li>
+                        </ul>
+                        <div class="code-example">
+                            <code>
+                                POST https://login.inrupt.com/.oidc/reg<br>
+                                {<br>
+                                &nbsp;&nbsp;"application_type": "web",<br>
+                                &nbsp;&nbsp;"redirect_uris": ["http://localhost:5173/"],<br>
+                                &nbsp;&nbsp;"client_name": "Solid OIDC Example App"<br>
+                                }
+                            </code>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Step 3 -->
+                <div class="flow-step-detail" id="step-3" data-step="3">
+                    <div class="step-header">
+                        <span class="step-badge">3단계</span>
+                        <h3>Authorization 요청</h3>
+                    </div>
+                    <div class="step-content">
+                        <p><strong>설명:</strong> 브라우저를 Identity Provider의 인증 페이지로 리다이렉트합니다.</p>
+                        <p><strong>기술적 세부사항:</strong></p>
+                        <ul>
+                            <li>Authorization 엔드포인트로 리다이렉트</li>
+                            <li>response_type=code (Authorization Code Flow)</li>
+                            <li>scope: openid profile (+ offline_access for refresh)</li>
+                            <li>PKCE code_challenge 포함</li>
+                        </ul>
+                        <div class="code-example">
+                            <code>
+                                GET https://login.inrupt.com/authorization<br>
+                                ?response_type=code<br>
+                                &client_id={생성된_client_id}<br>
+                                &redirect_uri=http://localhost:5173/<br>
+                                &scope=openid profile<br>
+                                &state={random_state}<br>
+                                &code_challenge={challenge}
+                            </code>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Step 4 -->
+                <div class="flow-step-detail" id="step-4" data-step="4">
+                    <div class="step-header">
+                        <span class="step-badge">4단계</span>
+                        <h3>사용자 인증</h3>
+                    </div>
+                    <div class="step-content">
+                        <p><strong>설명:</strong> 사용자가 Identity Provider에서 로그인합니다.</p>
+                        <p><strong>기술적 세부사항:</strong></p>
+                        <ul>
+                            <li>사용자명/비밀번호 입력</li>
+                            <li>2FA 확인 (설정된 경우)</li>
+                            <li>앱 권한 동의 (처음인 경우)</li>
+                            <li>WebID와 사용자 정보 확인</li>
+                        </ul>
+                        <p class="info-note">💡 이 단계는 Identity Provider 서버에서 처리됩니다.</p>
+                    </div>
+                </div>
+
+                <!-- Step 5 -->
+                <div class="flow-step-detail" id="step-5" data-step="5">
+                    <div class="step-header">
+                        <span class="step-badge">5단계</span>
+                        <h3>Authorization Code 수신</h3>
+                    </div>
+                    <div class="step-content">
+                        <p><strong>설명:</strong> 인증 성공 후 앱으로 돌아옵니다.</p>
+                        <p><strong>기술적 세부사항:</strong></p>
+                        <ul>
+                            <li>Redirect URI로 돌아옴</li>
+                            <li>URL에 authorization code 포함</li>
+                            <li>State 파라미터 검증</li>
+                            <li>Code는 일회용이며 짧은 시간만 유효</li>
+                        </ul>
+                        <div class="code-example">
+                            <code>
+                                http://localhost:5173/<br>
+                                ?code={authorization_code}<br>
+                                &state={original_state}
+                            </code>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Step 6 -->
+                <div class="flow-step-detail" id="step-6" data-step="6">
+                    <div class="step-header">
+                        <span class="step-badge">6단계</span>
+                        <h3>토큰 교환</h3>
+                    </div>
+                    <div class="step-content">
+                        <p><strong>설명:</strong> Authorization Code를 Access Token으로 교환합니다.</p>
+                        <p><strong>기술적 세부사항:</strong></p>
+                        <ul>
+                            <li>POST 요청: /.oidc/token 엔드포인트</li>
+                            <li>DPoP 헤더 포함 (Proof-of-Possession)</li>
+                            <li>PKCE code_verifier 제출</li>
+                            <li>Access Token, ID Token 수신</li>
+                        </ul>
+                        <div class="code-example">
+                            <code>
+                                POST https://login.inrupt.com/.oidc/token<br>
+                                Headers: DPoP: {dpop_proof}<br>
+                                Body: {<br>
+                                &nbsp;&nbsp;grant_type: "authorization_code",<br>
+                                &nbsp;&nbsp;code: {authorization_code},<br>
+                                &nbsp;&nbsp;code_verifier: {verifier}<br>
+                                }
+                            </code>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Step 7 -->
+                <div class="flow-step-detail" id="step-7" data-step="7">
+                    <div class="step-header">
+                        <span class="step-badge">7단계</span>
+                        <h3>WebID 및 프로필 획득</h3>
+                    </div>
+                    <div class="step-content">
+                        <p><strong>설명:</strong> ID Token에서 WebID를 추출하고 사용자 정보를 가져옵니다.</p>
+                        <p><strong>기술적 세부사항:</strong></p>
+                        <ul>
+                            <li>ID Token (JWT) 파싱</li>
+                            <li>WebID claim 추출</li>
+                            <li>서명 검증</li>
+                            <li>세션 생성 및 저장</li>
+                        </ul>
+                        <div class="code-example">
+                            <code>
+                                ID Token payload: {<br>
+                                &nbsp;&nbsp;"webid": "https://id.inrupt.com/username",<br>
+                                &nbsp;&nbsp;"sub": "user_id",<br>
+                                &nbsp;&nbsp;"iss": "https://login.inrupt.com"<br>
+                                }
+                            </code>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Step 8 -->
+                <div class="flow-step-detail" id="step-8" data-step="8">
+                    <div class="step-header">
+                        <span class="step-badge">8단계</span>
+                        <h3>인증된 요청</h3>
+                    </div>
+                    <div class="step-content">
+                        <p><strong>설명:</strong> 이제 Access Token으로 Solid Pod에 접근할 수 있습니다.</p>
+                        <p><strong>기술적 세부사항:</strong></p>
+                        <ul>
+                            <li>모든 요청에 DPoP 헤더 포함</li>
+                            <li>Authorization: DPoP {access_token}</li>
+                            <li>각 요청마다 새로운 DPoP proof 생성</li>
+                            <li>WebID 기반 접근 제어</li>
+                        </ul>
+                        <div class="code-example">
+                            <code>
+                                GET https://storage.inrupt.com/pod/data<br>
+                                Headers:<br>
+                                &nbsp;&nbsp;Authorization: DPoP {access_token}<br>
+                                &nbsp;&nbsp;DPoP: {new_dpop_proof}
+                            </code>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="flow-diagram-simple">
+                <div class="flow-step active" data-target="1">
+                    <div class="step-number">1</div>
+                    <p>준비</p>
+                </div>
+                <div class="flow-arrow">→</div>
+                <div class="flow-step" data-target="2">
+                    <div class="step-number">2</div>
+                    <p>등록</p>
+                </div>
+                <div class="flow-arrow">→</div>
+                <div class="flow-step" data-target="3">
+                    <div class="step-number">3</div>
+                    <p>인증 요청</p>
+                </div>
+                <div class="flow-arrow">→</div>
+                <div class="flow-step" data-target="4">
+                    <div class="step-number">4</div>
+                    <p>로그인</p>
+                </div>
+                <div class="flow-arrow">→</div>
+                <div class="flow-step" data-target="5">
+                    <div class="step-number">5</div>
+                    <p>Code 수신</p>
+                </div>
+                <div class="flow-arrow">→</div>
+                <div class="flow-step" data-target="6">
+                    <div class="step-number">6</div>
+                    <p>토큰 교환</p>
+                </div>
+                <div class="flow-arrow">→</div>
+                <div class="flow-step" data-target="7">
+                    <div class="step-number">7</div>
+                    <p>WebID</p>
+                </div>
+                <div class="flow-arrow">→</div>
+                <div class="flow-step" data-target="8">
+                    <div class="step-number">8</div>
+                    <p>완료</p>
+                </div>
+            </div>
+        </section>
+
+        <section id="log-section" class="card">
+            <h2>로그</h2>
+            <div id="log-content" class="log-display"></div>
+        </section>
+    </div>
+
+    <script type="module" src="app.js"></script>
+</body>
+</html>
